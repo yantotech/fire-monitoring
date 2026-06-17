@@ -1,0 +1,39 @@
+package repository
+
+import (
+	"database/sql"
+	"fire-monitoring/internal/models"
+)
+
+type DeviceRepository struct {
+	db *sql.DB
+}
+
+func NewDeviceRepository(db *sql.DB) *DeviceRepository {
+	return &DeviceRepository{db: db}
+}
+
+func (r *DeviceRepository) GetAll() ([]models.Device, error) {
+	rows, err := r.db.Query("SELECT id_device, nama_lokasi, latitude, longitude FROM devices")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var devices []models.Device
+	for rows.Next() {
+		var d models.Device
+		if err := rows.Scan(&d.IDDevice, &d.NamaLokasi, &d.Latitude, &d.Longitude); err != nil {
+			continue
+		}
+		devices = append(devices, d)
+	}
+	return devices, nil
+}
+
+func (r *DeviceRepository) GetByID(id int) (models.Device, error) {
+	var d models.Device
+	err := r.db.QueryRow("SELECT id_device, nama_lokasi, latitude, longitude FROM devices WHERE id_device = ?", id).
+		Scan(&d.IDDevice, &d.NamaLokasi, &d.Latitude, &d.Longitude)
+	return d, err
+}
