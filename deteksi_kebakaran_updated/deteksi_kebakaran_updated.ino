@@ -18,11 +18,11 @@
 #include <DallasTemperature.h>
 
 // WIFI
-const char* ssid     = "NAMA_WIFI_ANDA";
-const char* password = "PASSWORD_WIFI";
+const char* ssid     = "ICON+ Rumah";
+const char* password = "Ponti4n4k";
 
 // SERVER GO, sesuaikan IP & port
-const char* SERVER_URL = "http://192.168.1.100:8080/api/iot/data";
+const char* SERVER_URL = "http://192.168.1.16:8888/api/iot/data";
 
 // KONFIGURASI PERANGKAT
 const int   DEVICE_ID    = 1;         // harus sesuai dengan id_device di tabel devices
