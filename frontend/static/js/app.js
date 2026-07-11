@@ -727,9 +727,49 @@ function destroyCharts() {
   chartInstances = {};
 }
 
+function maxTicksForFilter(f) {
+  if (f === 'tahun') return 12;
+  if (f === 'bulan') return 10;
+  if (f === 'minggu') return 7;
+  return 12;
+}
+
+function pointRadiusForFilter(f) {
+  return (f === 'tahun' || f === 'bulan') ? 2 : 4;
+}
+
+function chartOpts(filter, extra) {
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          title: function(items) {
+            if (!items.length) return '';
+            return items[0].label;
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        ticks: {
+          autoSkip: true,
+          maxTicksLimit: maxTicksForFilter(filter),
+          maxRotation: 0,
+          font: { size: 11 }
+        }
+      },
+      y: extra || {}
+    }
+  };
+}
+
 function genLabels(filter) {
   if (filter === 'tahun') return ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  if (filter === 'bulan') return ['Minggu 1', 'Minggu 2', 'Minggu 3', 'Minggu 4'];
+  if (filter === 'bulan') return ['Tgl 1', 'Tgl 8', 'Tgl 15', 'Tgl 22', 'Tgl 29'];
   if (filter === 'minggu') return ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
   return ['00:00', '02:00', '04:00', '06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
 }
@@ -744,10 +784,7 @@ function sensorToChartData(rows, field, filter) {
     if (isNaN(t)) return r.reading_time || ('#' + (i + 1));
     if (filter === 'tahun') return monthNames[t.getMonth()] + ' ' + t.getFullYear();
     if (filter === 'bulan') {
-      const weekStart = new Date(t);
-      const weekEnd = new Date(t);
-      weekEnd.setDate(weekEnd.getDate() + 6);
-      return weekStart.getDate() + ' ' + monthNames[weekStart.getMonth()] + ' - ' + weekEnd.getDate() + ' ' + monthNames[weekEnd.getMonth()];
+      return t.getDate() + ' ' + monthNames[t.getMonth()];
     }
     if (filter === 'minggu') return dayNames[t.getDay()] + ', ' + t.getDate() + ' ' + monthNames[t.getMonth()];
     return t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -794,40 +831,40 @@ async function initCharts(deviceId) {
   const sData = sensorToChartData(statusRows, 'status', statusFilter);
   chartInstances.status = new Chart(document.getElementById('status_chart'), {
     type: 'line',
-    data: { labels: sData.labels, datasets: [{ label: 'Status', data: sData.values, borderColor: '#1e40af', backgroundColor: '#1e40af22', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#1e40af', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: v => ['Aman', 'Siaga', 'Waspada', 'Kebakaran', 'K. Besar'][v] || '' }, min: 0, max: 4, stepSize: 1 } } }
+    data: { labels: sData.labels, datasets: [{ label: 'Status', data: sData.values, borderColor: '#1e40af', backgroundColor: '#1e40af22', fill: true, tension: 0.4, pointRadius: pointRadiusForFilter(statusFilter), pointBackgroundColor: '#1e40af', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
+    options: chartOpts(statusFilter, { ticks: { callback: v => ['Aman', 'Siaga', 'Waspada', 'Kebakaran', 'Kebakaran\nBesar'][v] || '', maxRotation: 0, font: { size: 11 } }, min: 0, max: 4, stepSize: 1 })
   });
 
   // Suhu Chart
   const tData = sensorToChartData(suhuRows, 'suhu', suhuFilter);
   chartInstances.suhu = new Chart(document.getElementById('suhu_chart'), {
     type: 'line',
-    data: { labels: tData.labels, datasets: [{ label: 'Suhu (°C)', data: tData.values, borderColor: '#ef4444', backgroundColor: '#ef444422', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#ef4444', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: false } } }
+    data: { labels: tData.labels, datasets: [{ label: 'Suhu (°C)', data: tData.values, borderColor: '#ef4444', backgroundColor: '#ef444422', fill: true, tension: 0.4, pointRadius: pointRadiusForFilter(suhuFilter), pointBackgroundColor: '#ef4444', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
+    options: chartOpts(suhuFilter, { beginAtZero: false })
   });
 
   // Asap Chart
   const aData = sensorToChartData(asapRows, 'asap', asapFilter);
   chartInstances.asap = new Chart(document.getElementById('asap_chart'), {
     type: 'line',
-    data: { labels: aData.labels, datasets: [{ label: 'Asap (PPM)', data: aData.values, borderColor: '#8b5cf6', backgroundColor: '#8b5cf622', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#8b5cf6', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: false } } }
+    data: { labels: aData.labels, datasets: [{ label: 'Asap (PPM)', data: aData.values, borderColor: '#8b5cf6', backgroundColor: '#8b5cf622', fill: true, tension: 0.4, pointRadius: pointRadiusForFilter(asapFilter), pointBackgroundColor: '#8b5cf6', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
+    options: chartOpts(asapFilter, { beginAtZero: false })
   });
 
   // Hujan Chart
   const hData = sensorToChartData(hujanRows, 'hujan', hujanFilter);
   chartInstances.hujan = new Chart(document.getElementById('hujan_chart'), {
     type: 'line',
-    data: { labels: hData.labels, datasets: [{ label: 'Status Hujan', data: hData.values, borderColor: '#3b82f6', backgroundColor: '#3b82f622', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#3b82f6', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: v => v === 0 ? 'Tidak Hujan' : 'Hujan', stepSize: 1 }, min: 0, max: 1 } } }
+    data: { labels: hData.labels, datasets: [{ label: 'Status Hujan', data: hData.values, borderColor: '#3b82f6', backgroundColor: '#3b82f622', fill: true, tension: 0.4, pointRadius: pointRadiusForFilter(hujanFilter), pointBackgroundColor: '#3b82f6', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
+    options: chartOpts(hujanFilter, { ticks: { callback: v => v === 0 ? 'Tidak Hujan' : 'Hujan', stepSize: 1 }, min: 0, max: 1 })
   });
 
   // Angin Chart
   const wData = sensorToChartData(anginRows, 'kecepatan_angin', anginFilter);
   chartInstances.angin = new Chart(document.getElementById('angin_chart'), {
     type: 'line',
-    data: { labels: wData.labels, datasets: [{ label: 'Kecepatan Angin (km/h)', data: wData.values, borderColor: '#f59e0b', backgroundColor: '#f59e0b22', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#f59e0b', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    data: { labels: wData.labels, datasets: [{ label: 'Kecepatan Angin (km/h)', data: wData.values, borderColor: '#f59e0b', backgroundColor: '#f59e0b22', fill: true, tension: 0.4, pointRadius: pointRadiusForFilter(anginFilter), pointBackgroundColor: '#f59e0b', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
+    options: chartOpts(anginFilter, { beginAtZero: true })
   });
 }
 

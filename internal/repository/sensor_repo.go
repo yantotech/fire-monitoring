@@ -58,7 +58,7 @@ func (r *SensorRepository) GetGrouped(deviceID int, groupBy, start, end string) 
 		timeExpr = "DATE_FORMAT(reading_time, '%Y-%m-01')"
 		selectExpr = "DATE_FORMAT(MIN(reading_time), '%Y-%m-01')"
 	case "bulan":
-		timeExpr = "YEARWEEK(reading_time, 1)"
+		timeExpr = "DATE(reading_time)"
 		selectExpr = "DATE_FORMAT(MIN(reading_time), '%Y-%m-%d')"
 	case "minggu":
 		timeExpr = "DATE(reading_time)"

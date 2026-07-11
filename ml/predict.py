@@ -155,7 +155,7 @@ def fetch_daily_data(device_id: int, days: int = 60) -> pd.DataFrame:
     """)
 
     with engine.connect() as conn:
-        df = pd.read_sql(query, conn, params={"id_device": device_id, "days": days})
+        df = pd.read_sql(query, conn, params={"device_id": device_id, "days": days})
 
     if df.empty or len(df) < 2:
         return df

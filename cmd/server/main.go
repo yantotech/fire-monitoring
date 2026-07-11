@@ -111,6 +111,12 @@ func main() {
 		http.ServeFile(w, r, "./frontend/static/index.html")
 	})
 
+	// Run prediction once at startup (non-blocking)
+	go func() {
+		log.Println("[ml] Running startup prediction...")
+		runPrediction()
+	}()
+
 	// Start daily prediction scheduler
 	go scheduleDailyPrediction()
 
