@@ -3,6 +3,10 @@ package main
 import (
 	"log"
 	"net/http"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -15,6 +19,32 @@ import (
 	"fire-monitoring/internal/services"
 	ws "fire-monitoring/internal/websocket"
 )
+
+func runPrediction() {
+	pythonCmd := "python3"
+	if runtime.GOOS == "windows" {
+		pythonCmd = "python"
+	}
+	cmd := exec.Command(pythonCmd, "predict.py")
+	cmd.Dir = filepath.Join(".", "ml")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		log.Printf("[ml] auto-predict error: %v\n%s", err, output)
+	} else {
+		log.Printf("[ml] auto-predict success:\n%s", output)
+	}
+}
+
+func scheduleDailyPrediction() {
+	for {
+		now := time.Now()
+		next := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 5, 0, 0, now.Location())
+		timer := time.NewTimer(next.Sub(now))
+		<-timer.C
+		log.Println("[ml] Running daily prediction...")
+		runPrediction()
+	}
+}
 
 func main() {
 	// Config & DB
@@ -39,6 +69,7 @@ func main() {
 	sensorH := handlers.NewSensorHandler(sensorRepo)
 	predH := handlers.NewPredictionHandler(predRepo)
 	wsH := handlers.NewWSHandler(hub)
+	mlH := handlers.NewMLHandler()
 
 	// Router
 	r := chi.NewRouter()
@@ -69,6 +100,7 @@ func main() {
 
 	r.Get("/api/prediction", predH.GetData)
 	r.Get("/api/prediction/upcoming", predH.GetUpcoming)
+	r.Post("/api/prediction/run", mlH.RunPrediction)
 
 	// Static frontend — serve everything in frontend/static
 	staticFS := http.FileServer(http.Dir("./frontend/static"))
@@ -78,6 +110,9 @@ func main() {
 	r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, "./frontend/static/index.html")
 	})
+
+	// Start daily prediction scheduler
+	go scheduleDailyPrediction()
 
 	addr := ":" + config.C.Port
 	log.Printf("[server] listening on http://localhost%s", addr)

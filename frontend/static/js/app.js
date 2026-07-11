@@ -211,24 +211,29 @@ function getLoadingEmoji() {
 }
 
 function getStatusLabel(s) {
-  const m = { AMAN: 'Aman', SIAGA: 'Siaga', WASPADA: 'Siaga', KEBAKARAN: 'Darurat', KEBAKARAN_BESAR: 'Darurat' };
+  const m = { AMAN: 'Aman', SIAGA: 'Siaga', WASPADA: 'Waspada', KEBAKARAN: 'Kebakaran', KEBAKARAN_BESAR: 'Kebakaran Besar' };
   return m[s] || s;
 }
 function getStatusColor(s) {
   const l = getStatusLabel(s);
   if (l === 'Data Belum Tersedia') return '#94a3b8';
-  return l === 'Aman' ? '#16a34a' : l === 'Siaga' ? '#ea580c' : '#dc2626';
+  if (l === 'Aman') return '#16a34a';
+  if (l === 'Siaga') return '#eab308';
+  if (l === 'Waspada') return '#f97316';
+  return '#dc2626'; // Kebakaran / Kebakaran Besar
 }
 function getStatusEmoji(s) {
   const l = getStatusLabel(s);
   const c = getStatusColor(s);
   if (l === 'Data Belum Tersedia') return renderModernIcon('<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>', c);
   if (l === 'Aman') return renderModernIcon('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>', c);
-  if (l === 'Siaga') return renderModernIcon('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>', c);
+  if (l === 'Siaga') return renderModernIcon('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/>', c);
+  if (l === 'Waspada') return renderModernIcon('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>', c);
   return renderModernIcon('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c-1.38 0-2-1-2-2a2 2 0 0 1 2-2c0-1.5 1.5-3 3-3s3 1.5 3 3a2 2 0 0 1 2 2c0 1-.62 2-2 2a2.5 2.5 0 0 0 2.5 2.5c.53 0 1-.21 1.4-.55A5.5 5.5 0 0 1 12 22a5.5 5.5 0 0 1-8.9-4.05 2.5 2.5 0 0 0 1.4.55Z"/>', c);
 }
 function getSuhuKategori(t) { return t <= 19 ? 'Dingin' : t <= 29 ? 'Hangat' : 'Panas'; }
 function getSuhuColor(t) { return t <= 19 ? '#3b82f6' : t <= 29 ? '#f59e0b' : '#ef4444'; }
+function windMsToKmh(ms) { return typeof ms === 'number' ? Math.round(ms * 3.6 * 10) / 10 : ms; }
 function getSuhuEmoji(t) {
   const c = getSuhuColor(t);
   if (t <= 19) return renderModernIcon('<path d="m10 20-4-4 4-4"/><path d="M2 12h8"/><path d="m14 4 4 4-4 4"/><path d="M22 12h-8"/><path d="m4 10 4-4-4-4"/><path d="M12 2v8"/><path d="m20 14-4 4 4 4"/><path d="M12 22v-8"/>', c);
@@ -532,7 +537,7 @@ function renderHujanCards(key) {
         </div>
         <div>
           <span style="font-size:12px;color:#64748b;font-weight:500">Kecepatan Angin</span><br>
-          <span style="font-weight:700;color:${isNoData ? '#94a3b8' : '#1e293b'};display:inline-block;margin-top:4px;font-size:14px">${typeof data.angin === 'number' ? data.angin + ' km/h' : data.angin}</span>
+          <span style="font-weight:700;color:${isNoData ? '#94a3b8' : '#1e293b'};display:inline-block;margin-top:4px;font-size:14px">${typeof data.angin === 'number' ? windMsToKmh(data.angin) + ' km/h' : data.angin}</span>
         </div>
       </div>
     </div>`;
@@ -666,7 +671,7 @@ function renderRegionSummary(d) {
         </div>
         <div>
           <div style="font-size:12px;color:#64748b;font-weight:500;margin-bottom:4px">Kecepatan Angin</div>
-          <div style="font-size:18px;font-weight:800;color:${isNoData ? '#94a3b8' : '#1e293b'}">${isNumAngin ? d.angin + ' km/h' : d.angin}</div>
+          <div style="font-size:18px;font-weight:800;color:${isNoData ? '#94a3b8' : '#1e293b'}">${isNumAngin ? windMsToKmh(d.angin) + ' km/h' : d.angin}</div>
         </div>
       </div>
     </div>
@@ -734,16 +739,23 @@ function sensorToChartData(rows, field, filter) {
   if (!rows || rows.length === 0) {
     return { labels: genLabels(filter), values: genLabels(filter).map(() => null) };
   }
-  const labels = rows.map(r => {
+  const labels = rows.map((r, i) => {
     const t = new Date(r.reading_time);
-    if (filter === 'tahun') return monthNames[t.getMonth()];
-    if (filter === 'bulan' || filter === 'minggu') return dayNames[t.getDay()] + ' ' + t.getDate();
+    if (isNaN(t)) return r.reading_time || ('#' + (i + 1));
+    if (filter === 'tahun') return monthNames[t.getMonth()] + ' ' + t.getFullYear();
+    if (filter === 'bulan') {
+      const weekStart = new Date(t);
+      const weekEnd = new Date(t);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      return weekStart.getDate() + ' ' + monthNames[weekStart.getMonth()] + ' - ' + weekEnd.getDate() + ' ' + monthNames[weekEnd.getMonth()];
+    }
+    if (filter === 'minggu') return dayNames[t.getDay()] + ', ' + t.getDate() + ' ' + monthNames[t.getMonth()];
     return t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
   });
   const values = rows.map(r => {
     if (field === 'hujan') return isHujan(r.status_hujan) ? 1 : 0;
     if (field === 'status') {
-      const m = { AMAN: 0, SIAGA: 1, WASPADA: 1, KEBAKARAN: 2, KEBAKARAN_BESAR: 2 };
+      const m = { AMAN: 0, SIAGA: 1, WASPADA: 2, KEBAKARAN: 3, KEBAKARAN_BESAR: 4 };
       return m[r.status] ?? 0;
     }
     return r[field];
@@ -783,7 +795,7 @@ async function initCharts(deviceId) {
   chartInstances.status = new Chart(document.getElementById('status_chart'), {
     type: 'line',
     data: { labels: sData.labels, datasets: [{ label: 'Status', data: sData.values, borderColor: '#1e40af', backgroundColor: '#1e40af22', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#1e40af', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: v => ['Aman', 'Siaga', 'Darurat'][v] || '' }, min: 0, max: 2 } } }
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: v => ['Aman', 'Siaga', 'Waspada', 'Kebakaran', 'K. Besar'][v] || '' }, min: 0, max: 4, stepSize: 1 } } }
   });
 
   // Suhu Chart

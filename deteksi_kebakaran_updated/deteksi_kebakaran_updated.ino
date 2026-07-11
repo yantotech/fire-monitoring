@@ -22,7 +22,11 @@ const char* ssid     = "ICON+ Rumah";
 const char* password = "Ponti4n4k";
 
 // SERVER GO, sesuaikan IP & port
-const char* SERVER_URL = "http://192.168.1.16:8888/api/iot/data";
+const char* SERVER_URL = "http://192.168.1.15:8888/api/iot/data";
+
+// API KEY — harus sama dengan IOT_API_KEY di .env server
+// Kosongkan "" jika server tidak pakai auth
+const char* API_KEY = "";
 
 // KONFIGURASI PERANGKAT
 const int   DEVICE_ID    = 1;         // harus sesuai dengan id_device di tabel devices
@@ -273,7 +277,10 @@ void loop() {
     HTTPClient http;
     http.begin(SERVER_URL);
     http.addHeader("Content-Type", "application/json");
-    http.setTimeout(5000);   // 5 detik timeout
+    if (strlen(API_KEY) > 0) {
+      http.addHeader("X-API-Key", API_KEY);
+    }
+    http.setTimeout(5000);
 
     // Build JSON payload
     String json = "{";
