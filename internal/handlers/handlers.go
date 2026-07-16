@@ -67,10 +67,13 @@ func (h *IoTHandler) RealtimeSnapshot(w http.ResponseWriter, r *http.Request) {
 }
 
 // DEVICE HANDLER
-type DeviceHandler struct{ repo *repository.DeviceRepository }
+type DeviceHandler struct {
+	repo   *repository.DeviceRepository
+	apiKey string
+}
 
 func NewDeviceHandler(repo *repository.DeviceRepository) *DeviceHandler {
-	return &DeviceHandler{repo: repo}
+	return &DeviceHandler{repo: repo, apiKey: os.Getenv("IOT_API_KEY")}
 }
 
 func (h *DeviceHandler) GetAll(w http.ResponseWriter, r *http.Request) {
@@ -90,6 +93,49 @@ func (h *DeviceHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	jsonResponse(w, http.StatusOK, device)
+}
+
+func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
+	if h.apiKey != "" {
+		provided := r.Header.Get("X-API-Key")
+		if provided != h.apiKey {
+			jsonResponse(w, http.StatusUnauthorized, map[string]string{
+				"message": "Unauthorized — API key tidak valid",
+			})
+			return
+		}
+	}
+
+	var req models.CreateDeviceRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{
+			"message": "Bad Request — body tidak valid",
+		})
+		return
+	}
+
+	if req.NamaLokasi == "" {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{
+			"message": "Bad Request — nama_lokasi wajib diisi",
+		})
+		return
+	}
+
+	device := models.Device{
+		NamaLokasi: req.NamaLokasi,
+		Latitude:   req.Latitude,
+		Longitude:  req.Longitude,
+	}
+
+	created, err := h.repo.Create(device)
+	if err != nil {
+		jsonResponse(w, http.StatusInternalServerError, map[string]string{
+			"message": "Gagal menyimpan device: " + err.Error(),
+		})
+		return
+	}
+
+	jsonResponse(w, http.StatusCreated, created)
 }
 
 // SENSOR HANDLER

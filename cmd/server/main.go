@@ -94,6 +94,7 @@ func main() {
 	// REST API
 	r.Get("/api/devices", deviceH.GetAll)
 	r.Get("/api/devices/{id}", deviceH.GetByID)
+	r.Post("/api/devices", deviceH.Create)
 
 	r.Get("/api/sensor", sensorH.GetData)
 	r.Get("/api/sensor/latest", sensorH.GetLatest)

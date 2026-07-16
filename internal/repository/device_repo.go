@@ -37,3 +37,19 @@ func (r *DeviceRepository) GetByID(id int) (models.Device, error) {
 		Scan(&d.IDDevice, &d.NamaLokasi, &d.Latitude, &d.Longitude)
 	return d, err
 }
+
+func (r *DeviceRepository) Create(d models.Device) (models.Device, error) {
+	res, err := r.db.Exec(
+		"INSERT INTO devices (nama_lokasi, latitude, longitude) VALUES (?, ?, ?)",
+		d.NamaLokasi, d.Latitude, d.Longitude,
+	)
+	if err != nil {
+		return models.Device{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return models.Device{}, err
+	}
+	d.IDDevice = int(id)
+	return d, nil
+}

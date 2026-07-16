@@ -8,7 +8,7 @@ Mendeteksi potensi kebakaran sedini mungkin melalui pemantauan parameter lingkun
 **Cara Kerja Singkat:**
 1. **IoT (ESP32)** membaca sensor (Suhu, Asap, Hujan, Angin) di lapangan dan mengirimkan pembacaannya ke server setiap ~3 detik dengan autentikasi API key.
 2. **Backend Server (Go)** menerima data, memvalidasi API key, mem-broadcast data secara realtime ke antarmuka pengguna via WebSocket, dan menyimpan log historis secara terstruktur ke Database MySQL.
-3. **ML Pipeline (Python)** berjalan **otomatis setiap hari pukul 00:05** atau di-trigger manual via API; membaca data historis untuk diolah melalui model GSTAR(1;1), kemudian menyimpan hasil prediksi kondisi 2 hari ke depan ke dalam database.
+3. **ML Pipeline (Python)** berjalan **otomatis saat startup server** dan **setiap hari pukul 00:05** atau di-trigger manual via API; membaca data historis untuk diolah melalui model GSTAR(1;1), kemudian menyimpan hasil prediksi kondisi 2 hari ke depan ke dalam database.
 4. **Dashboard (Web Browser)** menampilkan peta sebaran *device*, indikator real-time peringatan bahaya, dan memvisualisasikan data historis serta prediksi ML.
 
 ---
@@ -98,8 +98,9 @@ python predict.py  # Jalankan prediksi manual
 ML Pipeline menggunakan algoritma **GSTAR(1;1)** (Generalized Space Time Autoregressive) 
 untuk memprediksi suhu, asap, kecepatan angin, dan status hujan 2 hari ke depan.
 Jika data < 14 hari, sistem otomatis fallback ke **Moving Average adaptif**.
+Prediksi pertama dijalankan otomatis saat server startup.
 
-Prediksi otomatis berjalan setiap hari pukul 00:05, atau bisa di-trigger manual 
+Prediksi otomatis berjalan saat startup server dan setiap hari pukul 00:05, atau bisa di-trigger manual 
 via `POST /api/prediction/run` dengan header `X-API-Token`.
 
 ### 5. Configure & Upload ESP32
@@ -247,7 +248,7 @@ IOT_API_KEY=                # API key untuk data masuk ESP32 (kosong = disable a
   - Prediksi suhu, asap, angin, hujan untuk 2 hari ke depan
   - Label model ditampilkan: `GSTAR(1;1)` atau `MovingAvg(N)`
   - Gap handling: carry forward untuk gap 1-2 hari, interpolasi untuk >2 hari
-  - Otomatis berjalan setiap hari pukul 00:05 + on-demand via API
+  - Otomatis berjalan saat startup server + setiap hari pukul 00:05 + on-demand via API
 
 - **Multi-Device Support**
   - Monitor multiple ESP32 devices
@@ -292,3 +293,4 @@ IOT_API_KEY=                # API key untuk data masuk ESP32 (kosong = disable a
 - Jika data kurang dari 14 hari, fallback ke Moving Average adaptif
 - Prediksi menggunakan DELETE-then-INSERT — prediksi terbaru selalu menimpa yang lama
 - Mutex mencegah 2 prediksi berjalan bersamaan
+- Prediksi otomatis berjalan saat startup server dan setiap hari pukul 00:05

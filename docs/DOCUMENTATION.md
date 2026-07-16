@@ -42,10 +42,14 @@ Fungsi:
 * Menghubungkan semua komponen (config, DB, repositori, service, handler, WebSocket)
 * Menjalankan API dan WebSocket
 * Menjalankan **scheduler prediksi otomatis** via goroutine — `scheduleDailyPrediction()` menjalankan `predict.py` setiap hari pukul 00:05
+* Menjalankan **prediksi awal (startup)** saat server mulai — `runPrediction()` dieksekusi langsung sebagai goroutine
 
 ```go
 // Scheduler otomatis berjalan sebagai goroutine terpisah
 go scheduleDailyPrediction()
+
+// Prediksi awal saat startup
+go runPrediction()
 ```
 
 ---
@@ -92,6 +96,9 @@ Fungsi:
 
 * `GET /api/devices` — Daftar semua device
 * `GET /api/devices/{id}` — Detail satu device
+* `POST /api/devices` — Tambah device baru
+  * **Autentikasi**: Header `X-API-Key` harus sesuai dengan env `IOT_API_KEY`
+  * Jika `IOT_API_KEY` kosong, autentikasi dinonaktifkan
 
 #### SensorHandler
 
@@ -124,6 +131,7 @@ Fungsi:
 Struct yang didefinisikan:
 
 * `Device` — representasi tabel `devices`
+* `CreateDeviceRequest` — body request untuk menambah device baru
 * `IoTPayload` — data POST dari ESP32
 * `RealtimePayload` — data yang dikirim via WebSocket & API Realtime
 * `SensorData` — representasi tabel `data_sensor`
@@ -140,16 +148,17 @@ Berfungsi untuk komunikasi langsung ke database.
 
 * `GetAll()` — Mengambil semua device dari tabel `devices`
 * `GetByID(id)` — Mengambil satu device berdasarkan ID
+* `Create(device)` — Menambah device baru ke tabel `devices`, mengembalikan device dengan ID yang di-generate
 
 #### sensor_repo.go
 
 * `Insert(payload)` — Menyimpan data sensor baru ke `data_sensor`
 * `GetData(deviceID, start, end)` — Mengambil data mentah dalam rentang tanggal
 * `GetGrouped(deviceID, groupBy, start, end)` — Mengambil data teragregasi per periode
-  * `groupBy = "tahun"` → GROUP BY bulan (YYYY-MM-01)
-  * `groupBy = "bulan"` → GROUP BY minggu (YEARWEEK)
-  * `groupBy = "minggu"` → GROUP BY tanggal (DATE)
-  * `groupBy = "hari"` → GROUP BY jam (YYYY-MM-DD HH:00)
+   * `groupBy = "tahun"` → GROUP BY bulan (YYYY-MM-01)
+   * `groupBy = "bulan"` → GROUP BY tanggal (DATE)
+   * `groupBy = "minggu"` → GROUP BY tanggal (DATE)
+   * `groupBy = "hari"` → GROUP BY jam (YYYY-MM-DD HH:00)
   * Setiap grup menggunakan `AVG()` untuk suhu, asap, angin
   * Status hujan: `HUJAN` jika ada minimal 1 pembacaan HUJAN dalam periode
 * `GetLatest(deviceID)` — Mengambil data sensor terakhir
@@ -219,7 +228,7 @@ Fungsi:
   * SIAGA — kuning
   * WASPADA — oranye
   * KEBAKARAN — merah
-  * KEBAKARAN_BESAR — merah gelap
+  * KEBAKARAN_BESAR — merah
 * **Label model** ditampilkan pada prediksi: `GSTAR(1;1)` atau `MovingAvg(N)`
 
 ---
@@ -289,7 +298,7 @@ POST /api/prediction/run
 Header: X-API-Token: <ML_API_TOKEN>
 ```
 
-Prediksi otomatis berjalan setiap hari pukul 00:05 via goroutine di `main.go`.
+Prediksi otomatis berjalan saat startup server dan setiap hari pukul 00:05 via goroutine di `main.go`.
 
 ### ml/config.py
 
@@ -382,8 +391,9 @@ Fungsi:
 ## Alur Prediksi (ML Pipeline)
 
 1. Script `ml/predict.py` dijalankan:
-   * **Otomatis**: setiap hari pukul 00:05 via goroutine di `main.go`
+   * **Otomatis**: saat startup server dan setiap hari pukul 00:05 via goroutine di `main.go`
    * **Manual**: via API `POST /api/prediction/run` atau via terminal
+   * **Startup**: otomatis saat server mulai
 2. Script mengambil data historis dari tabel `data_sensor` (agregasi per hari)
 3. Gap data ditangani (carry forward untuk gap pendek, interpolasi untuk gap panjang)
 4. Untuk setiap device:
@@ -407,12 +417,341 @@ Berikut mapping antara endpoint dan function yang handle:
 | `/api/iot/realtime` | GET | `IoTHandler.RealtimeSnapshot()` | — |
 | `/api/devices` | GET | `DeviceHandler.GetAll()` | — |
 | `/api/devices/{id}` | GET | `DeviceHandler.GetByID()` | — |
+| `/api/devices` | POST | `DeviceHandler.Create()` | Header `X-API-Key` |
 | `/api/sensor` | GET | `SensorHandler.GetData()` | — |
 | `/api/sensor/latest` | GET | `SensorHandler.GetLatest()` | — |
 | `/api/prediction` | GET | `PredictionHandler.GetData()` | — |
 | `/api/prediction/upcoming` | GET | `PredictionHandler.GetUpcoming()` | — |
 | `/api/prediction/run` | POST | `MLHandler.RunPrediction()` | Header `X-API-Token` atau localhost |
 | `/ws` | GET | `WSHandler.ServeWS()` | — |
+
+---
+
+# API Documentation
+
+## POST /api/iot/data
+
+Menerima data sensor dari ESP32.
+
+### Headers
+
+| Header | Type | Required | Description |
+|--------|------|----------|-------------|
+| `X-API-Key` | string | Ya* | API key untuk autentikasi IoT device |
+
+> *Wajib jika `IOT_API_KEY` sudah dikonfigurasi di environment
+
+### Request Body
+
+```json
+{
+  "id_device": 1,
+  "suhu": 36.5,
+  "asap": 800,
+  "status_hujan": "TIDAK_HUJAN",
+  "kecepatan_angin": 5.2,
+  "status": "SIAGA"
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id_device` | int | Ya | ID device yang mengirim data |
+| `suhu` | float | Ya | Suhu dalam °C |
+| `asap` | int | Ya | Konsentrasi asap/CO2 dalam PPM |
+| `status_hujan` | string | Ya | `HUJAN` atau `TIDAK_HUJAN` |
+| `kecepatan_angin` | float | Ya | Kecepatan angin dalam m/s |
+| `status` | string | Ya | Status kebakaran: `AMAN`, `SIAGA`, `WASPADA`, `KEBAKARAN`, `KEBAKARAN_BESAR` |
+
+### Response
+
+**200 OK** — Data berhasil diterima
+
+**401 Unauthorized** — API key tidak valid
+
+**400 Bad Request** — Body tidak valid
+
+---
+
+## POST /api/devices
+
+Menambah device baru ke database.
+
+### Headers
+
+| Header | Type | Required | Description |
+|--------|------|----------|-------------|
+| `X-API-Key` | string | Ya* | API key untuk autentikasi IoT device |
+
+> *Wajib jika `IOT_API_KEY` sudah dikonfigurasi di environment
+
+### Request Body
+
+```json
+{
+  "nama_lokasi": "Pontianak",
+  "latitude": -0.0263,
+  "longitude": 109.3425
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `nama_lokasi` | string | Ya | Nama lokasi device |
+| `latitude` | float | Tidak | Latitude lokasi (default: 0) |
+| `longitude` | float | Tidak | Longitude lokasi (default: 0) |
+
+### Response
+
+**201 Created** — Device berhasil ditambahkan
+
+```json
+{
+  "id_device": 5,
+  "nama_lokasi": "Pontianak",
+  "latitude": -0.0263,
+  "longitude": 109.3425
+}
+```
+
+**401 Unauthorized** — API key tidak valid
+
+```json
+{
+  "message": "Unauthorized — API key tidak valid"
+}
+```
+
+**400 Bad Request** — Body tidak valid atau nama_lokasi kosong
+
+```json
+{
+  "message": "Bad Request — body tidak valid"
+}
+```
+
+**500 Internal Server Error** — Gagal menyimpan ke database
+
+```json
+{
+  "message": "Gagal menyimpan device: <error detail>"
+}
+```
+
+---
+
+## GET /api/devices
+
+Mengambil daftar semua device.
+
+### Response
+
+**200 OK**
+
+```json
+[
+  {
+    "id_device": 1,
+    "nama_lokasi": "Kuburaya",
+    "latitude": -0.1,
+    "longitude": 109.4
+  }
+]
+```
+
+---
+
+## GET /api/devices/{id}
+
+Mengambil detail satu device berdasarkan ID.
+
+### Path Parameter
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `id` | int | ID device |
+
+### Response
+
+**200 OK**
+
+```json
+{
+  "id_device": 1,
+  "nama_lokasi": "Kuburaya",
+  "latitude": -0.1,
+  "longitude": 109.4
+}
+```
+
+**404 Not Found** — Device tidak ditemukan
+
+---
+
+## GET /api/sensor
+
+Mengambil data historis sensor dengan filter.
+
+### Query Parameter
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `device_id` | int | Tidak | ID device (kosongkan untuk semua device) |
+| `start` | string | Tidak | Tanggal awal `YYYY-MM-DD` |
+| `end` | string | Tidak | Tanggal akhir `YYYY-MM-DD` |
+| `group_by` | string | Tidak | Agregasi: `hari`, `minggu`, `bulan`, `tahun` |
+
+### Response
+
+**200 OK**
+
+```json
+[
+  {
+    "reading_time": "2024-01-15",
+    "suhu": 34.5,
+    "asap": 650,
+    "status_hujan": "TIDAK_HUJAN",
+    "kecepatan_angin": 4.2,
+    "status": "AMAN"
+  }
+]
+```
+
+---
+
+## GET /api/sensor/latest
+
+Mengambil data sensor terakhir dari suatu device.
+
+### Query Parameter
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `device_id` | int | Ya | ID device |
+
+### Response
+
+**200 OK**
+
+```json
+{
+  "reading_time": "2024-01-15 14:30:00",
+  "suhu": 36.5,
+  "asap": 800,
+  "status_hujan": "TIDAK_HUJAN",
+  "kecepatan_angin": 5.2,
+  "status": "SIAGA"
+}
+```
+
+---
+
+## GET /api/prediction
+
+Mengambil data prediksi dari database.
+
+### Query Parameter
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `device_id` | int | Tidak | ID device |
+| `start` | string | Tidak | Tanggal awal `YYYY-MM-DD` |
+| `end` | string | Tidak | Tanggal akhir `YYYY-MM-DD` |
+
+### Response
+
+**200 OK**
+
+```json
+[
+  {
+    "prediction_date": "2024-01-16",
+    "suhu_prediction": 35.2,
+    "suhu_model": "GSTAR(1;1)",
+    "asap_prediction": 720,
+    "asap_model": "GSTAR(1;1)",
+    "status_hujan_prediction": "TIDAK_HUJAN",
+    "hujan_model": "GSTAR(1;1)",
+    "kecepatan_angin_prediction": 4.8,
+    "angin_model": "GSTAR(1;1)",
+    "status_prediction": "SIAGA"
+  }
+]
+```
+
+---
+
+## GET /api/prediction/upcoming
+
+Mengambil prediksi 2 hari ke depan.
+
+### Query Parameter
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `device_id` | int | Tidak | ID device |
+
+### Response
+
+**200 OK** — Format sama seperti `GET /api/prediction`
+
+---
+
+## POST /api/prediction/run
+
+Trigger prediksi ML secara manual.
+
+### Headers
+
+| Header | Type | Required | Description |
+|--------|------|----------|-------------|
+| `X-API-Token` | string | Ya* | Token autentikasi ML |
+
+> *Wajib jika `ML_API_TOKEN` sudah dikonfigurasi. Jika kosong, hanya bisa dijalankan dari localhost.
+
+### Response
+
+**200 OK**
+
+```json
+{
+  "message": "Prediksi berhasil dijalankan",
+  "output": "..."
+}
+```
+
+**409 Conflict** — Prediksi sedang berjalan
+
+**500 Internal Server Error** — Gagal menjalankan prediksi
+
+---
+
+## GET /ws
+
+WebSocket endpoint untuk data real-time.
+
+### Response
+
+Upgrade connection ke WebSocket. Client akan menerima pesan JSON dengan format:
+
+```json
+{
+  "type": "sensor_update",
+  "payload": {
+    "id_device": 1,
+    "nama_lokasi": "Kuburaya",
+    "latitude": -0.1,
+    "longitude": 109.4,
+    "suhu": 36.5,
+    "asap": 800,
+    "status_hujan": "TIDAK_HUJAN",
+    "kecepatan_angin": 5.2,
+    "status": "SIAGA",
+    "timestamp": "2024-01-15 14:30:00"
+  }
+}
+```
 
 ---
 
