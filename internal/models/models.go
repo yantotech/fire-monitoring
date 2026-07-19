@@ -15,6 +15,13 @@ type CreateDeviceRequest struct {
 	Longitude  float64 `json:"longitude"`
 }
 
+// UpdateDeviceRequest merepresentasikan body PUT untuk mengubah device
+type UpdateDeviceRequest struct {
+	NamaLokasi string  `json:"nama_lokasi"`
+	Latitude   float64 `json:"latitude"`
+	Longitude  float64 `json:"longitude"`
+}
+
 // IoTPayload merepresentasikan data POST dari ESP32
 type IoTPayload struct {
 	IDDevice       int     `json:"id_device"`

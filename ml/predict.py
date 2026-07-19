@@ -23,7 +23,7 @@ from sqlalchemy import create_engine, text
 from config import DB_URI, MIN_HISTORY_DAYS, FORECAST_STEPS
 
 logging.basicConfig(level=logging.INFO, format="[predict] %(message)s")
-log = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 
 engine = create_engine(DB_URI, pool_pre_ping=True)
 
@@ -34,12 +34,12 @@ engine = create_engine(DB_URI, pool_pre_ping=True)
 
 def safe_log(x):
     """Log-transformasi: log(x + 1), aman untuk nilai 0."""
-    return log(x + 1)
+    return np.log(np.asarray(x, dtype=float) + 1)
 
 
 def safe_exp(y):
     """Inverse log-transformasi: exp(y) - 1."""
-    return exp(y) - 1
+    return np.exp(np.asarray(y, dtype=float)) - 1
 
 
 def moving_average(series, window=3):
@@ -223,14 +223,14 @@ def predict_device(device_id: int, device_name: str) -> list:
     df = fetch_daily_data(device_id, days=60)
 
     if len(df) < MIN_HISTORY_DAYS:
-        log.warning(
+        logger.warning(
             f"  Device {device_name} (id={device_id}): "
             f"hanya {len(df)} hari data (minimal {MIN_HISTORY_DAYS}). "
             f"Menggunakan moving average fallback."
         )
         return fallback_predict(df, device_id, device_name)
 
-    log.info(
+    logger.info(
         f"  Device {device_name} (id={device_id}): "
         f"{len(df)} hari data → GSTAR(1;1)"
     )
@@ -308,7 +308,7 @@ def fallback_predict(df: pd.DataFrame, device_id: int, device_name: str) -> list
     today = datetime.now().date()
 
     if df.empty:
-        log.warning(f"  {device_name}: Tidak ada data sama sekali, prediksi kosong")
+        logger.warning(f"  {device_name}: Tidak ada data sama sekali, prediksi kosong")
         return results
 
     n = len(df)
@@ -324,7 +324,7 @@ def fallback_predict(df: pd.DataFrame, device_id: int, device_name: str) -> list
     model_label = f"MovingAvg({window})"
 
     if n < 3:
-        log.warning(
+        logger.warning(
             f"  {device_name}: Hanya {n} hari data — "
             "prediksi sangat kasar, segera tambah data"
         )
@@ -430,7 +430,7 @@ def save_predictions(predictions: list):
             })
             conn.execute(insert_query, p)
 
-    log.info(f"  ✓ {len(predictions)} prediksi disimpan ke database")
+    logger.info(f"  ✓ {len(predictions)} prediksi disimpan ke database")
 
 
 # =============================================================================
@@ -439,27 +439,27 @@ def save_predictions(predictions: list):
 
 def run():
     """Jalankan seluruh pipeline prediksi untuk semua device."""
-    log.info("=" * 60)
-    log.info("FIRE MONITORING — GSTAR(1;1) PREDICTION PIPELINE")
-    log.info("=" * 60)
-    log.info(f"Waktu: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info("=" * 60)
+    logger.info("FIRE MONITORING — GSTAR(1;1) PREDICTION PIPELINE")
+    logger.info("=" * 60)
+    logger.info(f"Waktu: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
     devices = get_all_devices()
     if not devices:
-        log.error("Tidak ada device ditemukan di database!")
+        logger.error("Tidak ada device ditemukan di database!")
         sys.exit(1)
 
-    log.info(f"Device ditemukan: {len(devices)}")
+    logger.info(f"Device ditemukan: {len(devices)}")
 
     all_predictions = []
 
     for dev in devices:
-        log.info(f"\n[{dev['nama']}]")
+        logger.info(f"\n[{dev['nama']}]")
         preds = predict_device(dev["id"], dev["nama"])
         all_predictions.extend(preds)
 
         for p in preds:
-            log.info(
+            logger.info(
                 f"  {p['prediction_date']}: "
                 f"Suhu={p['suhu_prediction']}°C, "
                 f"Asap={p['asap_prediction']}PPM, "
@@ -470,7 +470,7 @@ def run():
 
     save_predictions(all_predictions)
 
-    log.info(f"\nSelesai! Total {len(all_predictions)} prediksi untuk {len(devices)} device.")
+    logger.info(f"\nSelesai! Total {len(all_predictions)} prediksi untuk {len(devices)} device.")
     return all_predictions
 
 

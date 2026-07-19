@@ -53,3 +53,31 @@ func (r *DeviceRepository) Create(d models.Device) (models.Device, error) {
 	d.IDDevice = int(id)
 	return d, nil
 }
+
+func (r *DeviceRepository) Update(id int, d models.Device) (models.Device, error) {
+	res, err := r.db.Exec(
+		"UPDATE devices SET nama_lokasi = ?, latitude = ?, longitude = ? WHERE id_device = ?",
+		d.NamaLokasi, d.Latitude, d.Longitude, id,
+	)
+	if err != nil {
+		return models.Device{}, err
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		return models.Device{}, sql.ErrNoRows
+	}
+	d.IDDevice = id
+	return d, nil
+}
+
+func (r *DeviceRepository) Delete(id int) error {
+	res, err := r.db.Exec("DELETE FROM devices WHERE id_device = ?", id)
+	if err != nil {
+		return err
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}

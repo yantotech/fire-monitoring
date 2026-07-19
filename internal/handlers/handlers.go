@@ -138,6 +138,76 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, http.StatusCreated, created)
 }
 
+func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
+	if h.apiKey != "" {
+		provided := r.Header.Get("X-API-Key")
+		if provided != h.apiKey {
+			jsonResponse(w, http.StatusUnauthorized, map[string]string{
+				"message": "Unauthorized — API key tidak valid",
+			})
+			return
+		}
+	}
+
+	id, _ := strconv.Atoi(chi.URLParam(r, "id"))
+
+	var req models.UpdateDeviceRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{
+			"message": "Bad Request — body tidak valid",
+		})
+		return
+	}
+
+	if req.NamaLokasi == "" {
+		jsonResponse(w, http.StatusBadRequest, map[string]string{
+			"message": "Bad Request — nama_lokasi wajib diisi",
+		})
+		return
+	}
+
+	device := models.Device{
+		NamaLokasi: req.NamaLokasi,
+		Latitude:   req.Latitude,
+		Longitude:  req.Longitude,
+	}
+
+	updated, err := h.repo.Update(id, device)
+	if err != nil {
+		jsonResponse(w, http.StatusNotFound, map[string]string{
+			"message": "Device tidak ditemukan",
+		})
+		return
+	}
+
+	jsonResponse(w, http.StatusOK, updated)
+}
+
+func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	if h.apiKey != "" {
+		provided := r.Header.Get("X-API-Key")
+		if provided != h.apiKey {
+			jsonResponse(w, http.StatusUnauthorized, map[string]string{
+				"message": "Unauthorized — API key tidak valid",
+			})
+			return
+		}
+	}
+
+	id, _ := strconv.Atoi(chi.URLParam(r, "id"))
+
+	if err := h.repo.Delete(id); err != nil {
+		jsonResponse(w, http.StatusNotFound, map[string]string{
+			"message": "Device tidak ditemukan",
+		})
+		return
+	}
+
+	jsonResponse(w, http.StatusOK, map[string]string{
+		"message": "Device berhasil dihapus",
+	})
+}
+
 // SENSOR HANDLER
 type SensorHandler struct{ repo *repository.SensorRepository }
 

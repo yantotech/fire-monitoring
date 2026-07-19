@@ -99,6 +99,10 @@ Fungsi:
 * `POST /api/devices` — Tambah device baru
   * **Autentikasi**: Header `X-API-Key` harus sesuai dengan env `IOT_API_KEY`
   * Jika `IOT_API_KEY` kosong, autentikasi dinonaktifkan
+* `PUT /api/devices/{id}` — Ubah data device
+  * **Autentikasi**: Header `X-API-Key` harus sesuai dengan env `IOT_API_KEY`
+* `DELETE /api/devices/{id}` — Hapus device
+  * **Autentikasi**: Header `X-API-Key` harus sesuai dengan env `IOT_API_KEY`
 
 #### SensorHandler
 
@@ -132,6 +136,7 @@ Struct yang didefinisikan:
 
 * `Device` — representasi tabel `devices`
 * `CreateDeviceRequest` — body request untuk menambah device baru
+* `UpdateDeviceRequest` — body request untuk mengubah device
 * `IoTPayload` — data POST dari ESP32
 * `RealtimePayload` — data yang dikirim via WebSocket & API Realtime
 * `SensorData` — representasi tabel `data_sensor`
@@ -149,6 +154,8 @@ Berfungsi untuk komunikasi langsung ke database.
 * `GetAll()` — Mengambil semua device dari tabel `devices`
 * `GetByID(id)` — Mengambil satu device berdasarkan ID
 * `Create(device)` — Menambah device baru ke tabel `devices`, mengembalikan device dengan ID yang di-generate
+* `Update(id, device)` — Mengubah data device berdasarkan ID
+* `Delete(id)` — Menghapus device berdasarkan ID
 
 #### sensor_repo.go
 
@@ -418,6 +425,8 @@ Berikut mapping antara endpoint dan function yang handle:
 | `/api/devices` | GET | `DeviceHandler.GetAll()` | — |
 | `/api/devices/{id}` | GET | `DeviceHandler.GetByID()` | — |
 | `/api/devices` | POST | `DeviceHandler.Create()` | Header `X-API-Key` |
+| `/api/devices/{id}` | PUT | `DeviceHandler.Update()` | Header `X-API-Key` |
+| `/api/devices/{id}` | DELETE | `DeviceHandler.Delete()` | Header `X-API-Key` |
 | `/api/sensor` | GET | `SensorHandler.GetData()` | — |
 | `/api/sensor/latest` | GET | `SensorHandler.GetLatest()` | — |
 | `/api/prediction` | GET | `PredictionHandler.GetData()` | — |
@@ -585,6 +594,125 @@ Mengambil detail satu device berdasarkan ID.
 ```
 
 **404 Not Found** — Device tidak ditemukan
+
+---
+
+## PUT /api/devices/{id}
+
+Mengubah data device yang sudah ada.
+
+### Headers
+
+| Header | Type | Required | Description |
+|--------|------|----------|-------------|
+| `X-API-Key` | string | Ya* | API key untuk autentikasi IoT device |
+
+> *Wajib jika `IOT_API_KEY` sudah dikonfigurasi di environment
+
+### Path Parameter
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `id` | int | ID device yang akan diubah |
+
+### Request Body
+
+```json
+{
+  "nama_lokasi": "Pontianak Kota",
+  "latitude": -0.0263,
+  "longitude": 109.3425
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `nama_lokasi` | string | Ya | Nama lokasi device |
+| `latitude` | float | Tidak | Latitude lokasi (default: 0) |
+| `longitude` | float | Tidak | Longitude lokasi (default: 0) |
+
+### Response
+
+**200 OK** — Device berhasil diubah
+
+```json
+{
+  "id_device": 5,
+  "nama_lokasi": "Pontianak Kota",
+  "latitude": -0.0263,
+  "longitude": 109.3425
+}
+```
+
+**401 Unauthorized** — API key tidak valid
+
+```json
+{
+  "message": "Unauthorized — API key tidak valid"
+}
+```
+
+**400 Bad Request** — Body tidak valid atau nama_lokasi kosong
+
+```json
+{
+  "message": "Bad Request — body tidak valid"
+}
+```
+
+**404 Not Found** — Device tidak ditemukan
+
+```json
+{
+  "message": "Device tidak ditemukan"
+}
+```
+
+---
+
+## DELETE /api/devices/{id}
+
+Menghapus device dari database.
+
+### Headers
+
+| Header | Type | Required | Description |
+|--------|------|----------|-------------|
+| `X-API-Key` | string | Ya* | API key untuk autentikasi IoT device |
+
+> *Wajib jika `IOT_API_KEY` sudah dikonfigurasi di environment
+
+### Path Parameter
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `id` | int | ID device yang akan dihapus |
+
+### Response
+
+**200 OK** — Device berhasil dihapus
+
+```json
+{
+  "message": "Device berhasil dihapus"
+}
+```
+
+**401 Unauthorized** — API key tidak valid
+
+```json
+{
+  "message": "Unauthorized — API key tidak valid"
+}
+```
+
+**404 Not Found** — Device tidak ditemukan
+
+```json
+{
+  "message": "Device tidak ditemukan"
+}
+```
 
 ---
 

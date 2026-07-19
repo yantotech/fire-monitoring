@@ -79,8 +79,8 @@ func main() {
 	r.Use(middleware.RequestID)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"*"},
-		AllowedMethods:   []string{"GET", "POST", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-API-Key"},
 		AllowCredentials: false,
 	}))
 
@@ -95,6 +95,8 @@ func main() {
 	r.Get("/api/devices", deviceH.GetAll)
 	r.Get("/api/devices/{id}", deviceH.GetByID)
 	r.Post("/api/devices", deviceH.Create)
+	r.Put("/api/devices/{id}", deviceH.Update)
+	r.Delete("/api/devices/{id}", deviceH.Delete)
 
 	r.Get("/api/sensor", sensorH.GetData)
 	r.Get("/api/sensor/latest", sensorH.GetLatest)
